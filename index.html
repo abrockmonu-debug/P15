@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Zubi PAT V15 - Engine</title>
+    <style>
+        html, body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: sans-serif; touch-action: none; width: 100%; height: 100%; position: fixed; }
+        canvas { display: block; background: #111; }
+        #toolbar { position: absolute; bottom: 0; left: 0; width: 100%; height: 185px; background: rgba(10,10,10,0.98); border-top: 2px solid #444; z-index: 100; display: flex; flex-direction: column; align-items: center; }
+        .row { display: flex; gap: 4px; padding: 5px; overflow-x: auto; width: 95%; scrollbar-width: none; }
+        .tool { font-size: 13px; cursor: pointer; padding: 8px; background: #222; border-radius: 8px; color: white; min-width: 40px; border: 1px solid #444; white-space: nowrap; text-align: center; }
+        .tool.active { border: 2px solid yellow; background: #444; }
+        #compMenu, #subPopup { display: none; position: absolute; top: 10%; left: 5%; width: 90%; height: 70%; background: #222; border: 3px solid #555; z-index: 400; color: white; border-radius: 15px; flex-direction: column; align-items: center; padding: 10px; overflow-y: auto; }
+        .comp-btn { width: 90%; padding: 12px; margin: 5px; background: #333; border: 1px solid #777; color: white; border-radius: 8px; font-weight: bold; }
+        input { width: 80%; padding: 10px; margin: 10px; border-radius: 5px; }
+    </style>
+</head><body>
+    <div id="compMenu">
+        <h3>+ Components</h3>
+        <button class="comp-btn" onclick="openSub('Physics')">Physics</button>
+        <button class="comp-btn" onclick="openSub('Collision')">Collision</button>
+        <button class="comp-btn" onclick="openSub('NoticeBoard')">NoticeBoard</button>
+        <button class="comp-btn" onclick="openSub('Respawn')">Respawn</button>
+        <button class="comp-btn" onclick="openSub('Stop')">Stop</button>
+        <button class="comp-btn" onclick="openSub('Timer')">Add Timer</button>
+        <button class="comp-btn" style="background:red" onclick="closeMenu()">Close</button>
+    </div>
+    <div id="subPopup">
+        <h3 id="subTitle">Setting</h3>
+        <div id="subContent"></div>
+        <button class="comp-btn" onclick="saveSub()">Save</button>
+    </div>
+    <div id="toolbar">
+        <div class="row" id="gameSlots"></div>
+        <div class="row">
+            <div class="tool" style="background:#0055ff" onclick="openPaint()">ADD PAT</div>
+            <div class="tool" id="editBtn" onclick="setTool('EDIT', this)">EDIT PAT</div>
+            <div class="tool active" onclick="setTool('🟥', this)">🟥</div>
+            <div class="tool" onclick="setTool('🚩', this)">🚩</div>
+            <div class="tool" onclick="setTool('🚶', this)">🚶</div>
+            <div class="tool" style="background:#600" onclick="setTool('🗑️', this)">🗑️</div>
+            <div class="tool" style="background:#080" onclick="startPlay()">Publish</div>
+        </div>
+    </div>
+    <canvas id="gameCanvas"></canvas><script>
+        const canvas = document.getElementById('gameCanvas'); const ctx = canvas.getContext('2d');
+        let games = [{ items: [], actor: {x:50, y:50, active: false} }];
+        let currentIndex = 0; let selectedTool = '🟥'; let editingItem = null;
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight - 185; }
+        window.onresize = resize; resize();
+        
+        function setTool(t, el) { selectedTool = t; document.querySelectorAll('.tool').forEach(x => x.classList.remove('active')); el.classList.add('active'); }
+        
+        canvas.onpointerdown = (e) => {
+            const rect = canvas.getBoundingClientRect(); const x = e.clientX - rect.left - 20; const y = e.clientY - rect.top - 20;
+            const g = games[currentIndex];
+            if (selectedTool === 'EDIT') {
+                editingItem = g.items.find(i => Math.abs(i.x - x) < 40 && Math.abs(i.y - y) < 40) || (Math.abs(g.actor.x - x) < 40 ? g.actor : null);
+                if (editingItem) document.getElementById('compMenu').style.display = 'flex';
+            } else if (selectedTool === '🗑️') {
+                g.items = g.items.filter(i => Math.abs(i.x - x) > 30);
+            } else if (selectedTool === '🚶') { g.actor.x = x; g.actor.y = y; g.actor.active = true; }
+            else { g.items.push({ x, y, t: selectedTool, comps: {} }); }
+        };
+
+        function openSub(type) {
+            const sub = document.getElementById('subPopup'); const cont = document.getElementById('subContent');
+            document.getElementById('subTitle').innerText = type; sub.style.display = 'flex'; cont.innerHTML = '';
+            if (type === 'Physics') cont.innerHTML = '<select id="val"><option>Static</option><option>Actor</option><option>Circle</option></select>';
+            if (type === 'Collision') cont.innerHTML = 'When contact:<select id="val">' + Array.from({length:30}, (_,i)=>(`<option>Action ${i+1}</option>`)).join('') + '</select>';
+            if (type === 'NoticeBoard') cont.innerHTML = '<input id="val" placeholder="Type text...">';
+            if (type === 'Stop') cont.innerHTML = '<input id="val" placeholder="Stop Code...">';
+            if (type === 'Timer') cont.innerHTML = 'Type:<select id="type"><option>Timer</option><option>Stopwatch</option></select><br>Seconds:<input id="val" type="number" value="99">';
+            if (type === 'Respawn') { cont.innerHTML = 'Respawn Active'; }
+        }
+
+        function saveSub() {
+            const type = document.getElementById('subTitle').innerText;
+            const val = document.getElementById('val') ? document.getElementById('val').value : 'Active';
+            editingItem.comps[type] = val;
+            document.getElementById('subPopup').style.display = 'none';
+        }
+
+        function closeMenu() { document.getElementById('compMenu').style.display = 'none'; }
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); const g = games[currentIndex];
+            ctx.font = "40px Arial";
+            g.items.forEach(i => ctx.fillText(i.t, i.x, i.y + 30));
+            if (g.actor.active) ctx.fillText("🚶", g.actor.x, g.actor.y + 40);
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
